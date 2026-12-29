@@ -5,6 +5,7 @@
   const startBtn = document.getElementById("start-btn");
   const nextBtn = document.getElementById("next-btn");
   const retryBtn = document.getElementById("retry-btn");
+  const muteBtn = document.getElementById("mute-btn");
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlay-title");
   const overlayDesc = document.getElementById("overlay-desc");
@@ -96,6 +97,47 @@
   let pointerTarget = null;
   let pointerPos = null;
   let pointerDown = false;
+  let audioCtx = null;
+  let isMuted = false;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playCue(type) {
+    if (isMuted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const notes = type === "valid"
+      ? [{ f: 523.25, t: 0, d: 0.07, w: "sine" }, { f: 659.25, t: 0.06, d: 0.09, w: "sine" }]
+      : type === "warning"
+        ? [{ f: 220, t: 0, d: 0.08, w: "triangle" }, { f: 175, t: 0.08, d: 0.1, w: "triangle" }]
+        : [{ f: 523.25, t: 0, d: 0.08, w: "sine" }, { f: 659.25, t: 0.08, d: 0.08, w: "sine" }, { f: 783.99, t: 0.16, d: 0.14, w: "sine" }];
+
+    for (const n of notes) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = n.w;
+      osc.frequency.setValueAtTime(n.f, now + n.t);
+      gain.gain.setValueAtTime(0.08, now + n.t);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + n.t);
+      osc.stop(now + n.t + n.d);
+    }
+  }
+
+  function toggleMute() {
+    ensureAudio();
+    isMuted = !isMuted;
+    muteBtn.textContent = isMuted ? "Sound: OFF" : "Sound: ON";
+  }
 
   function getCanvasPoint(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
@@ -148,6 +190,7 @@
   }
 
   function startGame() {
+    ensureAudio();
     resetGame();
     state = "playing";
     overlay.classList.add("hidden");
@@ -260,6 +303,7 @@
       if (timeLeft <= 0) {
         timeLeft = 0;
         updateHud();
+        playCue("warning");
         endGame("lost", "Security Returned!", "Time ran out before you could escape the gallery.");
         return;
       }
@@ -284,6 +328,7 @@
       const dist = Math.hypot(player.x - hazard.x, player.y - hazard.y);
       if (dist <= player.r + hazard.shape.r - 2) {
         updateHud();
+        playCue("warning");
         endGame("lost", "Spotted by Security!", "A patrolling guard intercepted you in the gallery.");
         return;
       }
@@ -297,6 +342,7 @@
         artifact.state = "completed";
         showFirstHint = false;
         successPulse = 1;
+        playCue("valid");
         const remaining = artifacts.filter((a) => a.state !== "completed").length;
         statusMessage = remaining > 0
           ? `${artifact.label} recovered! ${remaining} remaining`
@@ -317,6 +363,7 @@
       exitDoor.state = "completed";
       statusMessage = "Escape validated!";
       updateHud();
+      playCue("complete");
       const summary = cfg.timeLimit !== null
         ? `You escaped Level ${currentLevel} with ${timeLeft.toFixed(1)}s to spare.`
         : `You recovered all ${artifacts.length} artifacts in ${elapsedTime.toFixed(1)}s.`;
@@ -327,6 +374,7 @@
     if (!allCollected && touchingExit) {
       const remaining = artifacts.filter((a) => a.state !== "completed").length;
       statusMessage = `Exit locked! Recover ${remaining} more artifact${remaining > 1 ? "s" : ""}`;
+      if (invalidCueTimer <= 0) playCue("warning");
       invalidCueTimer = 0.45;
     }
 
@@ -601,12 +649,14 @@
 
   startBtn.addEventListener("click", startGame);
   retryBtn.addEventListener("click", startGame);
+  muteBtn.addEventListener("click", toggleMute);
   nextBtn.addEventListener("click", () => {
     currentLevel = 2;
     startGame();
   });
 
   canvas.addEventListener("pointerdown", (e) => {
+    ensureAudio();
     pointerDown = true;
     const pt = getCanvasPoint(e.clientX, e.clientY);
     pointerPos = pt;
@@ -630,8 +680,13 @@
   });
 
   window.addEventListener("keydown", (e) => {
+    ensureAudio();
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
       e.preventDefault();
+    }
+    if (e.code === "KeyM") {
+      toggleMute();
+      return;
     }
     if (e.code === "KeyR" || (e.code === "Enter" && state !== "playing")) {
       startGame();
