@@ -17,6 +17,7 @@
 
   const WIDTH = canvas.width; // 960
   const HEIGHT = canvas.height; // 540
+  const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const keys = new Set();
 
@@ -89,6 +90,9 @@
   let hazards = [];
   let showFirstHint = true;
   let statusMessage = "";
+  let animTime = 0;
+  let successPulse = 0;
+  let invalidCueTimer = 0;
   let pointerTarget = null;
   let pointerPos = null;
   let pointerDown = false;
@@ -130,6 +134,8 @@
     timeLeft = cfg.timeLimit ?? 0;
     showFirstHint = cfg.showFirstHint;
     statusMessage = cfg.initialStatus;
+    successPulse = 0;
+    invalidCueTimer = 0;
     player = { x: cfg.playerStart.x, y: cfg.playerStart.y, r: 14, speed: cfg.playerSpeed ?? 240 };
 
     walls = cfg.walls;
@@ -242,6 +248,10 @@
   }
 
   function update(dt) {
+    animTime += dt;
+    if (successPulse > 0) successPulse = Math.max(0, successPulse - dt * 2.2);
+    if (invalidCueTimer > 0) invalidCueTimer = Math.max(0, invalidCueTimer - dt);
+
     if (state !== "playing") return;
 
     const cfg = LEVELS[currentLevel];
@@ -286,6 +296,7 @@
       if (playerDist <= player.r + artifact.shape.r) {
         artifact.state = "completed";
         showFirstHint = false;
+        successPulse = 1;
         const remaining = artifacts.filter((a) => a.state !== "completed").length;
         statusMessage = remaining > 0
           ? `${artifact.label} recovered! ${remaining} remaining`
@@ -316,6 +327,7 @@
     if (!allCollected && touchingExit) {
       const remaining = artifacts.filter((a) => a.state !== "completed").length;
       statusMessage = `Exit locked! Recover ${remaining} more artifact${remaining > 1 ? "s" : ""}`;
+      invalidCueTimer = 0.45;
     }
 
     const exitHovered = pointerPos && pointInRect(pointerPos.x, pointerPos.y, exitRect);
@@ -523,10 +535,11 @@
 
     if (showFirstHint && state === "playing") {
       const first = artifacts[0];
+      const bob = prefersReducedMotion ? 0 : Math.sin(animTime * 4) * 3;
       const boxW = 196;
       const boxH = 28;
       const boxX = first.x - boxW / 2;
-      const boxY = first.y - 52;
+      const boxY = first.y - 52 + bob;
 
       ctx.fillStyle = "rgba(20, 27, 38, 0.92)";
       ctx.strokeStyle = "#f5c451";
@@ -550,19 +563,29 @@
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    if (state === "playing" && statusMessage) {
-      ctx.fillStyle = "rgba(15, 22, 33, 0.85)";
-      ctx.strokeStyle = "#2b3952";
-      ctx.lineWidth = 1;
+    if (successPulse > 0) {
+      const expand = prefersReducedMotion ? 4 : (1 - successPulse) * 18;
       ctx.beginPath();
-      ctx.roundRect(18, 16, 360, 28, 6);
+      ctx.arc(player.x, player.y, player.r + 4 + expand, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(61, 214, 140, ${successPulse})`;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+
+    if (state === "playing" && statusMessage) {
+      const shakeX = invalidCueTimer > 0 && !prefersReducedMotion ? Math.sin(animTime * 45) * 4 : 0;
+      ctx.fillStyle = "rgba(15, 22, 33, 0.88)";
+      ctx.strokeStyle = invalidCueTimer > 0 ? "#f25f5c" : "#2b3952";
+      ctx.lineWidth = invalidCueTimer > 0 ? 2 : 1;
+      ctx.beginPath();
+      ctx.roundRect(18 + shakeX, 16, 360, 28, 6);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#eef2f8";
+      ctx.fillStyle = invalidCueTimer > 0 ? "#ffd1d0" : "#eef2f8";
       ctx.font = "600 12px Segoe UI, sans-serif";
       ctx.textAlign = "left";
-      ctx.fillText(statusMessage, 30, 34);
+      ctx.fillText(statusMessage, 30 + shakeX, 34);
     }
   }
 
