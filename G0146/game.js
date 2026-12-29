@@ -14,7 +14,6 @@
 
   const WIDTH = canvas.width; // 960
   const HEIGHT = canvas.height; // 540
-  const MISSION_TIME = 45.0;
 
   const keys = new Set();
 
@@ -70,8 +69,8 @@
     }
   ];
 
-  let state = "ready"; // ready | playing | won | lost
-  let timeLeft = MISSION_TIME;
+  let state = "ready"; // ready | playing | won
+  let elapsedTime = 0;
   let lastTimestamp = 0;
 
   let player = null;
@@ -113,7 +112,7 @@
 
   function resetGame() {
     clearHeldInputs();
-    timeLeft = MISSION_TIME;
+    elapsedTime = 0;
     showFirstHint = true;
     statusMessage = "Recover all 3 artifacts before security returns";
     player = { x: 84, y: HEIGHT / 2, r: 14, speed: 240 };
@@ -135,7 +134,7 @@
   function updateHud() {
     const collected = artifacts.filter((a) => a.state === "completed").length;
     artifactsCountEl.textContent = `${collected} / ${artifacts.length}`;
-    timerValueEl.textContent = `${Math.max(0, timeLeft).toFixed(1)}s`;
+    timerValueEl.textContent = `${elapsedTime.toFixed(1)}s`;
 
     const unlocked = collected === artifacts.length;
     exitStatusEl.textContent = exitDoor.state === "completed" ? "ESCAPED" : unlocked ? "UNLOCKED" : "LOCKED";
@@ -213,14 +212,7 @@
   function update(dt) {
     if (state !== "playing") return;
 
-    timeLeft -= dt;
-    if (timeLeft <= 0) {
-      timeLeft = 0;
-      updateHud();
-      endGame("lost", "Security Returned!", "Time ran out before you could escape the gallery.");
-      return;
-    }
-
+    elapsedTime += dt;
     movePlayer(dt);
 
     for (const artifact of artifacts) {
@@ -247,11 +239,11 @@
     const exitRect = { x: exitDoor.x, y: exitDoor.y, w: exitDoor.shape.w, h: exitDoor.shape.h };
     const touchingExit = circleRectCollide(player.x, player.y, player.r, exitRect);
 
-    if (allCollected && timeLeft > 0 && touchingExit && exitDoor.state !== "completed") {
+    if (allCollected && touchingExit && exitDoor.state !== "completed") {
       exitDoor.state = "completed";
       statusMessage = "Escape validated!";
       updateHud();
-      endGame("won", "Escape Successful!", `You recovered all ${artifacts.length} artifacts with ${timeLeft.toFixed(1)}s to spare.`);
+      endGame("won", "Escape Successful!", `You recovered all ${artifacts.length} artifacts in ${elapsedTime.toFixed(1)}s.`);
       return;
     }
 
