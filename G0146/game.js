@@ -14,7 +14,6 @@
   const timerLabelEl = document.getElementById("timer-label");
   const timerValueEl = document.getElementById("timer-value");
   const exitStatusEl = document.getElementById("exit-status");
-  const pointerReadoutEl = document.getElementById("pointer-readout");
 
   const WIDTH = canvas.width; // 960
   const HEIGHT = canvas.height; // 540
@@ -665,7 +664,6 @@
     pointerDown = true;
     const pt = getCanvasPoint(e.clientX, e.clientY);
     pointerPos = pt;
-    pointerReadoutEl.textContent = `Pointer: ${Math.round(pt.x)}, ${Math.round(pt.y)}`;
     if (state === "playing") {
       pointerTarget = pt;
     }
@@ -674,7 +672,6 @@
   canvas.addEventListener("pointermove", (e) => {
     const pt = getCanvasPoint(e.clientX, e.clientY);
     pointerPos = pt;
-    pointerReadoutEl.textContent = `Pointer: ${Math.round(pt.x)}, ${Math.round(pt.y)}`;
     if (pointerDown && state === "playing") {
       pointerTarget = pt;
     }
