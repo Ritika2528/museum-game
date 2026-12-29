@@ -27,16 +27,60 @@
     { x: 710, y: 310, w: 34, h: 130 }
   ];
 
-  const exitDoor = { x: WIDTH - 48, y: HEIGHT / 2 - 44, w: 34, h: 88 };
+  // Interactive object blueprints with position, shape, state, and reset values
+  const ARTIFACT_BLUEPRINTS = [
+    {
+      id: "artifact-1",
+      label: "Gold Mask",
+      shape: { type: "circle", r: 12 },
+      reset: { x: 175, y: HEIGHT / 2, state: "idle" }
+    },
+    {
+      id: "artifact-2",
+      label: "Jade Seal",
+      shape: { type: "circle", r: 12 },
+      reset: { x: 535, y: 110, state: "idle" }
+    },
+    {
+      id: "artifact-3",
+      label: "Sun Chalice",
+      shape: { type: "circle", r: 12 },
+      reset: { x: 535, y: 430, state: "idle" }
+    }
+  ];
+
+  const EXIT_BLUEPRINT = {
+    id: "exit-door",
+    label: "EXIT",
+    shape: { type: "rect", w: 34, h: 88 },
+    reset: { x: WIDTH - 48, y: HEIGHT / 2 - 44, state: "idle" }
+  };
+
+  const HAZARD_BLUEPRINTS = [
+    {
+      id: "hazard-guard",
+      label: "GUARD (OFFLINE)",
+      shape: { type: "circle", r: 15 },
+      reset: { x: 365, y: 165, state: "idle", active: false }
+    },
+    {
+      id: "hazard-sensor",
+      label: "SENSOR (OFFLINE)",
+      shape: { type: "circle", r: 15 },
+      reset: { x: 660, y: 270, state: "idle", active: false }
+    }
+  ];
 
   let state = "ready"; // ready | playing | won
   let lastTimestamp = 0;
 
   let player = null;
   let artifacts = [];
+  let exitDoor = null;
   let hazards = [];
   let showFirstHint = true;
   let pointerTarget = null;
+  let pointerPos = null;
   let pointerDown = false;
 
   function getCanvasPoint(clientX, clientY) {
@@ -47,22 +91,27 @@
     };
   }
 
+  function resetObjectFromBlueprint(bp) {
+    return {
+      id: bp.id,
+      label: bp.label,
+      shape: { ...bp.shape },
+      x: bp.reset.x,
+      y: bp.reset.y,
+      state: bp.reset.state,
+      active: bp.reset.active ?? true,
+      reset: { ...bp.reset }
+    };
+  }
+
   function resetGame() {
     pointerTarget = null;
     showFirstHint = true;
     player = { x: 84, y: HEIGHT / 2, r: 14, speed: 240 };
 
-    artifacts = [
-      { x: 175, y: HEIGHT / 2, r: 12, collected: false, label: "Gold Mask" },
-      { x: 535, y: 110, r: 12, collected: false, label: "Jade Seal" },
-      { x: 535, y: 430, r: 12, collected: false, label: "Sun Chalice" }
-    ];
-
-    // Later-stage hazards kept inactive during training
-    hazards = [
-      { x: 365, y: 165, r: 15, active: false, label: "GUARD (OFFLINE)" },
-      { x: 660, y: 270, r: 15, active: false, label: "SENSOR (OFFLINE)" }
-    ];
+    artifacts = ARTIFACT_BLUEPRINTS.map(resetObjectFromBlueprint);
+    exitDoor = resetObjectFromBlueprint(EXIT_BLUEPRINT);
+    hazards = HAZARD_BLUEPRINTS.map(resetObjectFromBlueprint);
 
     updateHud();
   }
@@ -74,12 +123,12 @@
   }
 
   function updateHud() {
-    const collected = artifacts.filter((a) => a.collected).length;
+    const collected = artifacts.filter((a) => a.state === "completed").length;
     artifactsCountEl.textContent = `${collected} / ${artifacts.length}`;
     timerValueEl.textContent = "TRAINING";
 
     const unlocked = collected === artifacts.length;
-    exitStatusEl.textContent = unlocked ? "UNLOCKED" : "LOCKED";
+    exitStatusEl.textContent = exitDoor.state === "completed" ? "ESCAPED" : unlocked ? "UNLOCKED" : "LOCKED";
     exitStatusEl.className = `stat-value ${unlocked ? "unlocked" : "locked"}`;
   }
 
@@ -89,6 +138,14 @@
     const dx = cx - nearestX;
     const dy = cy - nearestY;
     return dx * dx + dy * dy < cr * cr;
+  }
+
+  function pointInCircle(px, py, cx, cy, cr) {
+    return Math.hypot(px - cx, py - cy) <= cr;
+  }
+
+  function pointInRect(px, py, rect) {
+    return px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h;
   }
 
   function movePlayer(dt) {
@@ -133,14 +190,25 @@
     movePlayer(dt);
 
     for (const artifact of artifacts) {
-      if (!artifact.collected && Math.hypot(player.x - artifact.x, player.y - artifact.y) < player.r + artifact.r + 6) {
-        artifact.collected = true;
+      if (artifact.state === "completed") continue;
+
+      const playerDist = Math.hypot(player.x - artifact.x, player.y - artifact.y);
+      if (playerDist < player.r + artifact.shape.r + 6) {
+        artifact.state = "completed";
         showFirstHint = false;
+        continue;
       }
+
+      const isHovered = pointerPos && pointInCircle(pointerPos.x, pointerPos.y, artifact.x, artifact.y, artifact.shape.r + 10);
+      const isTargeted = pointerTarget && pointInCircle(pointerTarget.x, pointerTarget.y, artifact.x, artifact.y, artifact.shape.r + 14);
+      artifact.state = isHovered || isTargeted ? "selected" : "idle";
     }
 
-    const allCollected = artifacts.every((a) => a.collected);
-    if (allCollected && circleRectCollide(player.x, player.y, player.r, exitDoor)) {
+    const allCollected = artifacts.every((a) => a.state === "completed");
+    const exitRect = { x: exitDoor.x, y: exitDoor.y, w: exitDoor.shape.w, h: exitDoor.shape.h };
+
+    if (allCollected && circleRectCollide(player.x, player.y, player.r, exitRect)) {
+      exitDoor.state = "completed";
       updateHud();
       state = "won";
       overlayTitle.textContent = "Training Complete!";
@@ -150,15 +218,16 @@
       return;
     }
 
+    const exitHovered = pointerPos && pointInRect(pointerPos.x, pointerPos.y, exitRect);
+    exitDoor.state = allCollected || exitHovered ? "selected" : "idle";
+
     updateHud();
   }
 
   function drawBackground() {
-    // Muted dark gallery floor
     ctx.fillStyle = "#0b111b";
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-    // Subtle marble tile grid
     ctx.strokeStyle = "rgba(147, 161, 184, 0.05)";
     ctx.lineWidth = 1;
     for (let x = 48; x < WIDTH; x += 48) {
@@ -174,12 +243,10 @@
       ctx.stroke();
     }
 
-    // Muted gallery border
     ctx.strokeStyle = "#1d283b";
     ctx.lineWidth = 10;
     ctx.strokeRect(5, 5, WIDTH - 10, HEIGHT - 10);
 
-    // Low-contrast display walls / pedestals
     for (const wall of walls) {
       ctx.fillStyle = "#141d2c";
       ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
@@ -189,36 +256,124 @@
     }
   }
 
+  function drawExitDoor() {
+    const { x, y } = exitDoor;
+    const { w, h } = exitDoor.shape;
+
+    if (exitDoor.state === "completed") {
+      ctx.fillStyle = "rgba(61, 214, 140, 0.45)";
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = "#aef5d0";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x, y, w, h);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("DONE", x + w / 2, y + h / 2 + 4);
+      return;
+    }
+
+    if (exitDoor.state === "selected") {
+      ctx.fillStyle = "rgba(61, 214, 140, 0.28)";
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = "#3dd68c";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x, y, w, h);
+      ctx.fillStyle = "#3dd68c";
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("EXIT", x + w / 2, y + h / 2 + 4);
+      return;
+    }
+
+    // idle (locked)
+    ctx.fillStyle = "rgba(242, 95, 92, 0.18)";
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = "#f25f5c";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, w, h);
+    ctx.fillStyle = "#f25f5c";
+    ctx.font = "bold 10px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("LOCK", x + w / 2, y + h / 2 + 4);
+  }
+
+  function drawArtifact(artifact) {
+    const { x, y } = artifact;
+    const { r } = artifact.shape;
+
+    if (artifact.state === "completed") {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(61, 214, 140, 0.16)";
+      ctx.fill();
+      ctx.strokeStyle = "#3dd68c";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = "#3dd68c";
+      ctx.font = "bold 13px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("✓", x, y + 5);
+      return;
+    }
+
+    if (artifact.state === "selected") {
+      ctx.beginPath();
+      ctx.arc(x, y, r + 10, 0, Math.PI * 2);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(x, y, r + 2, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffd970";
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.fillStyle = "#fff6d6";
+      ctx.font = "600 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(artifact.label, x, y + r + 22);
+      return;
+    }
+
+    // idle
+    ctx.beginPath();
+    ctx.arc(x, y, r + 6, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(245, 196, 81, 0.2)";
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = "#f5c451";
+    ctx.fill();
+    ctx.strokeStyle = "#fff6d6";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
   function draw() {
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
     drawBackground();
+    drawExitDoor();
 
-    // Exit door (high contrast)
-    const unlocked = artifacts.every((a) => a.collected);
-    ctx.fillStyle = unlocked ? "rgba(61, 214, 140, 0.28)" : "rgba(242, 95, 92, 0.18)";
-    ctx.fillRect(exitDoor.x, exitDoor.y, exitDoor.w, exitDoor.h);
-    ctx.strokeStyle = unlocked ? "#3dd68c" : "#f25f5c";
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(exitDoor.x, exitDoor.y, exitDoor.w, exitDoor.h);
-
-    ctx.fillStyle = unlocked ? "#3dd68c" : "#f25f5c";
-    ctx.font = "bold 11px Segoe UI, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("EXIT", exitDoor.x + exitDoor.w / 2, exitDoor.y + exitDoor.h / 2 + 4);
-
-    // Inactive later-stage hazards (muted, dashed)
+    // Inactive later-stage hazards
     for (const hazard of hazards) {
+      const r = hazard.shape.r;
       ctx.save();
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.arc(hazard.x, hazard.y, hazard.r + 10, 0, Math.PI * 2);
+      ctx.arc(hazard.x, hazard.y, r + 10, 0, Math.PI * 2);
       ctx.strokeStyle = "rgba(147, 161, 184, 0.28)";
       ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.restore();
 
       ctx.beginPath();
-      ctx.arc(hazard.x, hazard.y, hazard.r, 0, Math.PI * 2);
+      ctx.arc(hazard.x, hazard.y, r, 0, Math.PI * 2);
       ctx.fillStyle = "#1c2536";
       ctx.fill();
       ctx.strokeStyle = "#4b5b75";
@@ -228,10 +383,9 @@
       ctx.fillStyle = "#6c7d99";
       ctx.font = "bold 9px Segoe UI, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(hazard.label, hazard.x, hazard.y + hazard.r + 22);
+      ctx.fillText(hazard.label, hazard.x, hazard.y + r + 22);
     }
 
-    // Pointer target marker
     if (pointerTarget && state === "playing") {
       ctx.beginPath();
       ctx.arc(pointerTarget.x, pointerTarget.y, 7, 0, Math.PI * 2);
@@ -240,24 +394,10 @@
       ctx.stroke();
     }
 
-    // High-contrast stolen artifacts
     for (const artifact of artifacts) {
-      if (artifact.collected) continue;
-      ctx.beginPath();
-      ctx.arc(artifact.x, artifact.y, artifact.r + 7, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(245, 196, 81, 0.22)";
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(artifact.x, artifact.y, artifact.r, 0, Math.PI * 2);
-      ctx.fillStyle = "#f5c451";
-      ctx.fill();
-      ctx.strokeStyle = "#fff6d6";
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
+      drawArtifact(artifact);
     }
 
-    // Short first-interaction hint (removed after first artifact is recovered)
     if (showFirstHint && state === "playing") {
       const first = artifacts[0];
       const boxW = 196;
@@ -279,7 +419,6 @@
       ctx.fillText("Move here to recover artifact", first.x, boxY + 18);
     }
 
-    // High-contrast player
     ctx.beginPath();
     ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
     ctx.fillStyle = "#4ea8de";
@@ -305,6 +444,7 @@
   canvas.addEventListener("pointerdown", (e) => {
     pointerDown = true;
     const pt = getCanvasPoint(e.clientX, e.clientY);
+    pointerPos = pt;
     pointerReadoutEl.textContent = `Pointer: ${Math.round(pt.x)}, ${Math.round(pt.y)}`;
     if (state === "playing") {
       pointerTarget = pt;
@@ -313,6 +453,7 @@
 
   canvas.addEventListener("pointermove", (e) => {
     const pt = getCanvasPoint(e.clientX, e.clientY);
+    pointerPos = pt;
     pointerReadoutEl.textContent = `Pointer: ${Math.round(pt.x)}, ${Math.round(pt.y)}`;
     if (pointerDown && state === "playing") {
       pointerTarget = pt;
