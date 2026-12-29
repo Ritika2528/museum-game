@@ -460,6 +460,17 @@
     for (const hazard of hazards) {
       const r = hazard.shape.r;
       if (hazard.active) {
+        // Mark the blocker's patrol lane before/as it moves
+        ctx.save();
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(hazard.x, hazard.minY);
+        ctx.lineTo(hazard.x, hazard.maxY);
+        ctx.strokeStyle = "rgba(242, 95, 92, 0.32)";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.restore();
+
         ctx.beginPath();
         ctx.arc(hazard.x, hazard.y, r + 12, 0, Math.PI * 2);
         ctx.fillStyle = "rgba(242, 95, 92, 0.16)";
