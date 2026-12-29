@@ -1,12 +1,15 @@
-# G0146 — Museum Escape (Level 1 Training)
+# G0146 — Museum Escape (Level 1 & Level 2)
 
-## Verification Log
+## Regression Test Matrix (L1 → L2)
 
-> **Note:** Automated browser execution was not available in this session (`chrome_devtools` MCP server unavailable). Below are the recorded inputs and corresponding code-verified behaviors in [game.js](game.js).
+> **Environment Note:** Automated browser execution was **unrun** in this session (`chrome_devtools` MCP server unavailable; no `python` or `npx` on `PATH`). All code-level checks below were verified by inspecting [index.html](index.html), [style.css](style.css), and [game.js](game.js).
 
-| Scenario | Input | Expected / Code-Verified Result |
-| --- | --- | --- |
-| **First hint** | Click **Start Mission** (or press `Enter`), then move player to `Gold Mask` at `(175, 270)` | `"Move here to recover artifact"` hint renders above `Gold Mask` while `showFirstHint === true`; disappears immediately when `Gold Mask` reaches `state = "completed"`. |
-| **Incorrect action** | Move player to `EXIT` door (`x: 912..946, y: 226..314`) with `< 3` artifacts | `exitDoor.state` remains `"idle"` (`LOCK`), win does not trigger, and on-screen status displays `"Exit locked! Recover <N> more artifact(s)"`. |
-| **Restart** | Click **Retry** or press `R` | Calls `startGame()` → `resetGame()`, restoring `elapsedTime = 0`, `player` to `(84, 270)`, all 3 `artifacts` to `"idle"`, `exitDoor` to `"idle"`, and `showFirstHint = true`. |
-| **Complete winning sequence** | Recover `Gold Mask` `(175, 270)`, `Jade Seal` `(535, 110)`, and `Sun Chalice` `(535, 430)`, then enter `EXIT` | `Artifacts` reaches `3 / 3`, `Exit` switches to `UNLOCKED`, entering `EXIT` sets `exitDoor.state = "completed"`, freezes `elapsedTime`, and shows `"Escape Successful!"`. |
+| Stage | Test Case | Input / Condition | Status | Expected / Code-Verified Result |
+| --- | --- | --- | --- | --- |
+| **L1** | Start & first hint | Click **Start Mission** (or press `Enter`) | Unrun in browser | `state` becomes `"playing"`, `elapsedTime` counts up, `"Move here to recover artifact"` bobs above `Gold Mask` (static if `prefers-reduced-motion`). |
+| **L1** | Keyboard & pointer | Move with `WASD`/`Arrows` and canvas click/drag | Unrun in browser | Both feed `getMoveInput()` → `movePlayer(dt)` with identical wall collision and exact sprite-bounds artifact pickup (`playerDist <= player.r + artifact.shape.r`). |
+| **L1** | Boundary / near miss | Stop just outside `Gold Mask` (`dist > 26px`) or touch `EXIT` with `< 3` artifacts | Unrun in browser | No artifact credit on near miss; touching locked `EXIT` triggers `invalidCueTimer = 0.45`, crimson status pill, and `warning` audio cue. |
+| **L1** | Win & Next | Recover all 3 artifacts and enter `EXIT` | Unrun in browser | `elapsedTime` freezes, `complete` audio cue plays, **Next Level** (`#next-btn`) appears. |
+| **L2** | Next → L2 escalation | Click **Next Level** | Unrun in browser | `currentLevel = 2`, `32.0s` `Security Returns` countdown starts, 4 artifacts spawn, 3 active guards patrol dashed lanes. |
+| **L2** | Failure cases | Collide with guard or let `timeLeft <= 0` | Unrun in browser | Guard contact → `"Spotted by Security!"`; timeout → `"Security Returned!"`; both play `warning` cue and freeze state. |
+| **L1/L2** | Three restarts | Trigger **Retry** / `R` (×2 on L2) and **Play Again** (on L2 win/loss) | Unrun in browser | **Retry** / `R` resets `currentLevel` cleanly; **Play Again** restores `currentLevel = 1` (tutorial); single `requestAnimationFrame(loop)` remains active. |
