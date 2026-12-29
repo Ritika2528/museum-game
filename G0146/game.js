@@ -647,7 +647,12 @@
     requestAnimationFrame(loop);
   }
 
-  startBtn.addEventListener("click", startGame);
+  startBtn.addEventListener("click", () => {
+    if (state === "won" || state === "lost") {
+      currentLevel = 1;
+    }
+    startGame();
+  });
   retryBtn.addEventListener("click", startGame);
   muteBtn.addEventListener("click", toggleMute);
   nextBtn.addEventListener("click", () => {
