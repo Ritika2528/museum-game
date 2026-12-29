@@ -243,3 +243,14 @@ kbd {
 .btn-secondary:active {
   transform: translateY(0);
 }
+
+.overlay-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hidden {
+  display: none !important;
+}

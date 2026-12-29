@@ -3,11 +3,14 @@
   const ctx = canvas.getContext("2d");
 
   const startBtn = document.getElementById("start-btn");
+  const nextBtn = document.getElementById("next-btn");
   const retryBtn = document.getElementById("retry-btn");
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlay-title");
   const overlayDesc = document.getElementById("overlay-desc");
+  const levelTitleEl = document.getElementById("level-title");
   const artifactsCountEl = document.getElementById("artifacts-count");
+  const timerLabelEl = document.getElementById("timer-label");
   const timerValueEl = document.getElementById("timer-value");
   const exitStatusEl = document.getElementById("exit-status");
   const pointerReadoutEl = document.getElementById("pointer-readout");
@@ -17,68 +20,74 @@
 
   const keys = new Set();
 
-  const walls = [
-    { x: 250, y: 95, w: 34, h: 140 },
-    { x: 250, y: 315, w: 34, h: 130 },
-    { x: 460, y: 185, w: 150, h: 30 },
-    { x: 460, y: 325, w: 150, h: 30 },
-    { x: 710, y: 100, w: 34, h: 130 },
-    { x: 710, y: 310, w: 34, h: 130 }
-  ];
-
-  const ARTIFACT_BLUEPRINTS = [
-    {
-      id: "artifact-1",
-      label: "Gold Mask",
-      shape: { type: "circle", r: 12 },
-      reset: { x: 175, y: HEIGHT / 2, state: "idle" }
+  const LEVELS = {
+    1: {
+      title: "Museum Escape · L1",
+      timeLimit: null, // untimed training
+      showFirstHint: true,
+      initialStatus: "Recover all 3 artifacts before security returns",
+      playerStart: { x: 84, y: HEIGHT / 2 },
+      walls: [
+        { x: 250, y: 95, w: 34, h: 140 },
+        { x: 250, y: 315, w: 34, h: 130 },
+        { x: 460, y: 185, w: 150, h: 30 },
+        { x: 460, y: 325, w: 150, h: 30 },
+        { x: 710, y: 100, w: 34, h: 130 },
+        { x: 710, y: 310, w: 34, h: 130 }
+      ],
+      artifacts: [
+        { id: "artifact-1", label: "Gold Mask", shape: { type: "circle", r: 12 }, reset: { x: 175, y: HEIGHT / 2, state: "idle" } },
+        { id: "artifact-2", label: "Jade Seal", shape: { type: "circle", r: 12 }, reset: { x: 535, y: 110, state: "idle" } },
+        { id: "artifact-3", label: "Sun Chalice", shape: { type: "circle", r: 12 }, reset: { x: 535, y: 430, state: "idle" } }
+      ],
+      exit: { id: "exit-door", label: "EXIT", shape: { type: "rect", w: 34, h: 88 }, reset: { x: WIDTH - 48, y: HEIGHT / 2 - 44, state: "idle" } },
+      hazards: [
+        { id: "hazard-guard", label: "GUARD (OFFLINE)", shape: { type: "circle", r: 15 }, reset: { x: 365, y: 165, state: "idle", active: false, vy: 0, minY: 165, maxY: 165 } },
+        { id: "hazard-sensor", label: "SENSOR (OFFLINE)", shape: { type: "circle", r: 15 }, reset: { x: 660, y: 270, state: "idle", active: false, vy: 0, minY: 270, maxY: 270 } }
+      ]
     },
-    {
-      id: "artifact-2",
-      label: "Jade Seal",
-      shape: { type: "circle", r: 12 },
-      reset: { x: 535, y: 110, state: "idle" }
-    },
-    {
-      id: "artifact-3",
-      label: "Sun Chalice",
-      shape: { type: "circle", r: 12 },
-      reset: { x: 535, y: 430, state: "idle" }
+    2: {
+      title: "Museum Escape · L2",
+      timeLimit: 30.0, // tighter countdown
+      showFirstHint: false,
+      initialStatus: "Level 2: Avoid moving guards and escape in 30s!",
+      playerStart: { x: 72, y: HEIGHT / 2 },
+      walls: [
+        { x: 200, y: 70, w: 32, h: 160 },
+        { x: 200, y: 310, w: 32, h: 160 },
+        { x: 400, y: 140, w: 160, h: 30 },
+        { x: 400, y: 370, w: 160, h: 30 },
+        { x: 660, y: 70, w: 32, h: 150 },
+        { x: 660, y: 320, w: 32, h: 150 }
+      ],
+      artifacts: [
+        { id: "l2-art-1", label: "Ruby Idol", shape: { type: "circle", r: 12 }, reset: { x: 130, y: 95, state: "idle" } },
+        { id: "l2-art-2", label: "Obsidian Tablet", shape: { type: "circle", r: 12 }, reset: { x: 480, y: 270, state: "idle" } },
+        { id: "l2-art-3", label: "Silver Scepter", shape: { type: "circle", r: 12 }, reset: { x: 480, y: 465, state: "idle" } },
+        { id: "l2-art-4", label: "Royal Crown", shape: { type: "circle", r: 12 }, reset: { x: 785, y: 95, state: "idle" } }
+      ],
+      exit: { id: "exit-door", label: "EXIT", shape: { type: "rect", w: 34, h: 88 }, reset: { x: WIDTH - 48, y: HEIGHT / 2 - 44, state: "idle" } },
+      hazards: [
+        { id: "l2-guard-1", label: "GUARD", shape: { type: "circle", r: 15 }, reset: { x: 310, y: 110, state: "idle", active: true, vy: 165, minY: 75, maxY: 465 } },
+        { id: "l2-guard-2", label: "GUARD", shape: { type: "circle", r: 15 }, reset: { x: 605, y: 430, state: "idle", active: true, vy: -185, minY: 75, maxY: 465 } },
+        { id: "l2-guard-3", label: "GUARD", shape: { type: "circle", r: 15 }, reset: { x: 785, y: 270, state: "idle", active: true, vy: 170, minY: 165, maxY: 465 } }
+      ]
     }
-  ];
-
-  const EXIT_BLUEPRINT = {
-    id: "exit-door",
-    label: "EXIT",
-    shape: { type: "rect", w: 34, h: 88 },
-    reset: { x: WIDTH - 48, y: HEIGHT / 2 - 44, state: "idle" }
   };
 
-  const HAZARD_BLUEPRINTS = [
-    {
-      id: "hazard-guard",
-      label: "GUARD (OFFLINE)",
-      shape: { type: "circle", r: 15 },
-      reset: { x: 365, y: 165, state: "idle", active: false }
-    },
-    {
-      id: "hazard-sensor",
-      label: "SENSOR (OFFLINE)",
-      shape: { type: "circle", r: 15 },
-      reset: { x: 660, y: 270, state: "idle", active: false }
-    }
-  ];
-
-  let state = "ready"; // ready | playing | won
+  let currentLevel = 1;
+  let state = "ready"; // ready | playing | won | lost
   let elapsedTime = 0;
+  let timeLeft = 0;
   let lastTimestamp = 0;
 
   let player = null;
+  let walls = [];
   let artifacts = [];
   let exitDoor = null;
   let hazards = [];
   let showFirstHint = true;
-  let statusMessage = "Recover all 3 artifacts before security returns";
+  let statusMessage = "";
   let pointerTarget = null;
   let pointerPos = null;
   let pointerDown = false;
@@ -100,6 +109,9 @@
       y: bp.reset.y,
       state: bp.reset.state,
       active: bp.reset.active ?? true,
+      vy: bp.reset.vy ?? 0,
+      minY: bp.reset.minY ?? bp.reset.y,
+      maxY: bp.reset.maxY ?? bp.reset.y,
       reset: { ...bp.reset }
     };
   }
@@ -112,19 +124,22 @@
 
   function resetGame() {
     clearHeldInputs();
+    const cfg = LEVELS[currentLevel];
     elapsedTime = 0;
-    showFirstHint = true;
-    statusMessage = "Recover all 3 artifacts before security returns";
-    player = { x: 84, y: HEIGHT / 2, r: 14, speed: 240 };
+    timeLeft = cfg.timeLimit ?? 0;
+    showFirstHint = cfg.showFirstHint;
+    statusMessage = cfg.initialStatus;
+    player = { x: cfg.playerStart.x, y: cfg.playerStart.y, r: 14, speed: 240 };
 
-    artifacts = ARTIFACT_BLUEPRINTS.map(resetObjectFromBlueprint);
-    exitDoor = resetObjectFromBlueprint(EXIT_BLUEPRINT);
-    hazards = HAZARD_BLUEPRINTS.map(resetObjectFromBlueprint);
+    walls = cfg.walls;
+    artifacts = cfg.artifacts.map(resetObjectFromBlueprint);
+    exitDoor = resetObjectFromBlueprint(cfg.exit);
+    hazards = cfg.hazards.map(resetObjectFromBlueprint);
 
+    nextBtn.classList.add("hidden");
     updateHud();
   }
 
-  // Unified action for both keyboard (Enter/R) and pointer (Start/Retry buttons)
   function startGame() {
     resetGame();
     state = "playing";
@@ -132,9 +147,19 @@
   }
 
   function updateHud() {
+    const cfg = LEVELS[currentLevel];
+    levelTitleEl.textContent = cfg.title;
+
     const collected = artifacts.filter((a) => a.state === "completed").length;
     artifactsCountEl.textContent = `${collected} / ${artifacts.length}`;
-    timerValueEl.textContent = `${elapsedTime.toFixed(1)}s`;
+
+    if (cfg.timeLimit !== null) {
+      timerLabelEl.textContent = "Security Returns";
+      timerValueEl.textContent = `${Math.max(0, timeLeft).toFixed(1)}s`;
+    } else {
+      timerLabelEl.textContent = "Elapsed";
+      timerValueEl.textContent = `${elapsedTime.toFixed(1)}s`;
+    }
 
     const unlocked = collected === artifacts.length;
     exitStatusEl.textContent = exitDoor.state === "completed" ? "ESCAPED" : unlocked ? "UNLOCKED" : "LOCKED";
@@ -157,7 +182,6 @@
     return px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h;
   }
 
-  // Unified movement vector from either keyboard or pointer input
   function getMoveInput() {
     let dx = 0;
     let dy = 0;
@@ -205,20 +229,58 @@
     clearHeldInputs();
     overlayTitle.textContent = title;
     overlayDesc.textContent = description;
-    startBtn.textContent = "Play Again";
+    startBtn.textContent = result === "won" && currentLevel === 1 ? "Replay L1" : "Play Again";
+
+    if (result === "won" && currentLevel === 1 && LEVELS[2]) {
+      nextBtn.classList.remove("hidden");
+    } else {
+      nextBtn.classList.add("hidden");
+    }
+
     overlay.classList.remove("hidden");
   }
 
   function update(dt) {
     if (state !== "playing") return;
 
-    elapsedTime += dt;
+    const cfg = LEVELS[currentLevel];
+    if (cfg.timeLimit !== null) {
+      timeLeft -= dt;
+      if (timeLeft <= 0) {
+        timeLeft = 0;
+        updateHud();
+        endGame("lost", "Security Returned!", "Time ran out before you could escape the gallery.");
+        return;
+      }
+    } else {
+      elapsedTime += dt;
+    }
+
     movePlayer(dt);
+
+    // Update active moving blockers (Level 2+)
+    for (const hazard of hazards) {
+      if (!hazard.active) continue;
+      hazard.y += hazard.vy * dt;
+      if (hazard.y <= hazard.minY) {
+        hazard.y = hazard.minY;
+        hazard.vy = Math.abs(hazard.vy);
+      } else if (hazard.y >= hazard.maxY) {
+        hazard.y = hazard.maxY;
+        hazard.vy = -Math.abs(hazard.vy);
+      }
+
+      const dist = Math.hypot(player.x - hazard.x, player.y - hazard.y);
+      if (dist <= player.r + hazard.shape.r - 2) {
+        updateHud();
+        endGame("lost", "Spotted by Security!", "A patrolling guard intercepted you in the gallery.");
+        return;
+      }
+    }
 
     for (const artifact of artifacts) {
       if (artifact.state === "completed") continue;
 
-      // Exact sprite bounds contact (no extra padding)
       const playerDist = Math.hypot(player.x - artifact.x, player.y - artifact.y);
       if (playerDist <= player.r + artifact.shape.r) {
         artifact.state = "completed";
@@ -243,7 +305,10 @@
       exitDoor.state = "completed";
       statusMessage = "Escape validated!";
       updateHud();
-      endGame("won", "Escape Successful!", `You recovered all ${artifacts.length} artifacts in ${elapsedTime.toFixed(1)}s.`);
+      const summary = cfg.timeLimit !== null
+        ? `You escaped Level ${currentLevel} with ${timeLeft.toFixed(1)}s to spare.`
+        : `You recovered all ${artifacts.length} artifacts in ${elapsedTime.toFixed(1)}s.`;
+      endGame("won", "Escape Successful!", summary);
       return;
     }
 
@@ -394,27 +459,42 @@
 
     for (const hazard of hazards) {
       const r = hazard.shape.r;
-      ctx.save();
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.arc(hazard.x, hazard.y, r + 10, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(147, 161, 184, 0.28)";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.restore();
+      if (hazard.active) {
+        ctx.beginPath();
+        ctx.arc(hazard.x, hazard.y, r + 12, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(242, 95, 92, 0.16)";
+        ctx.fill();
 
-      ctx.beginPath();
-      ctx.arc(hazard.x, hazard.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = "#1c2536";
-      ctx.fill();
-      ctx.strokeStyle = "#4b5b75";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(hazard.x, hazard.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = "#f25f5c";
+        ctx.fill();
+        ctx.strokeStyle = "#ffd1d0";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else {
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(hazard.x, hazard.y, r + 10, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(147, 161, 184, 0.28)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
 
-      ctx.fillStyle = "#6c7d99";
-      ctx.font = "bold 9px Segoe UI, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(hazard.label, hazard.x, hazard.y + r + 22);
+        ctx.beginPath();
+        ctx.arc(hazard.x, hazard.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = "#1c2536";
+        ctx.fill();
+        ctx.strokeStyle = "#4b5b75";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = "#6c7d99";
+        ctx.font = "bold 9px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(hazard.label, hazard.x, hazard.y + r + 22);
+      }
     }
 
     if (pointerTarget && state === "playing") {
@@ -486,6 +566,10 @@
 
   startBtn.addEventListener("click", startGame);
   retryBtn.addEventListener("click", startGame);
+  nextBtn.addEventListener("click", () => {
+    currentLevel = 2;
+    startGame();
+  });
 
   canvas.addEventListener("pointerdown", (e) => {
     pointerDown = true;
