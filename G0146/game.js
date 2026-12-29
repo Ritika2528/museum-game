@@ -79,6 +79,7 @@
   let exitDoor = null;
   let hazards = [];
   let showFirstHint = true;
+  let statusMessage = "Recover all 3 artifacts before security returns";
   let pointerTarget = null;
   let pointerPos = null;
   let pointerDown = false;
@@ -114,6 +115,7 @@
     clearHeldInputs();
     timeLeft = MISSION_TIME;
     showFirstHint = true;
+    statusMessage = "Recover all 3 artifacts before security returns";
     player = { x: 84, y: HEIGHT / 2, r: 14, speed: 240 };
 
     artifacts = ARTIFACT_BLUEPRINTS.map(resetObjectFromBlueprint);
@@ -228,6 +230,10 @@
       if (playerDist < player.r + artifact.shape.r + 6) {
         artifact.state = "completed";
         showFirstHint = false;
+        const remaining = artifacts.filter((a) => a.state !== "completed").length;
+        statusMessage = remaining > 0
+          ? `${artifact.label} recovered! ${remaining} remaining`
+          : "All artifacts recovered! Reach the EXIT!";
         continue;
       }
 
@@ -238,12 +244,19 @@
 
     const allCollected = artifacts.every((a) => a.state === "completed");
     const exitRect = { x: exitDoor.x, y: exitDoor.y, w: exitDoor.shape.w, h: exitDoor.shape.h };
+    const touchingExit = circleRectCollide(player.x, player.y, player.r, exitRect);
 
-    if (allCollected && timeLeft > 0 && circleRectCollide(player.x, player.y, player.r, exitRect)) {
+    if (allCollected && timeLeft > 0 && touchingExit) {
       exitDoor.state = "completed";
+      statusMessage = "Escape validated!";
       updateHud();
       endGame("won", "Escape Successful!", `You recovered all ${artifacts.length} artifacts with ${timeLeft.toFixed(1)}s to spare.`);
       return;
+    }
+
+    if (!allCollected && touchingExit) {
+      const remaining = artifacts.filter((a) => a.state !== "completed").length;
+      statusMessage = `Exit locked! Recover ${remaining} more artifact${remaining > 1 ? "s" : ""}`;
     }
 
     const exitHovered = pointerPos && pointInRect(pointerPos.x, pointerPos.y, exitRect);
@@ -451,6 +464,21 @@
     ctx.strokeStyle = "#e6f7ff";
     ctx.lineWidth = 2.5;
     ctx.stroke();
+
+    if (state === "playing" && statusMessage) {
+      ctx.fillStyle = "rgba(15, 22, 33, 0.85)";
+      ctx.strokeStyle = "#2b3952";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(18, 16, 360, 28, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#eef2f8";
+      ctx.font = "600 12px Segoe UI, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(statusMessage, 30, 34);
+    }
   }
 
   function loop(timestamp) {
