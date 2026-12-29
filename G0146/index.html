@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>G0146 — Artifact Recovery</title>
+  <title>G0146 — Museum Escape</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -11,16 +11,16 @@
     <header class="hud">
       <div class="hud-brand">
         <span class="badge">G0146</span>
-        <h1>Artifact Recovery</h1>
+        <h1>Museum Escape — Training</h1>
       </div>
       <div class="hud-stats">
         <div class="stat">
           <span class="stat-label">Artifacts</span>
-          <span id="artifacts-count" class="stat-value">0 / 5</span>
+          <span id="artifacts-count" class="stat-value">0 / 3</span>
         </div>
         <div class="stat">
-          <span class="stat-label">Security Returns</span>
-          <span id="timer-value" class="stat-value">45.0s</span>
+          <span class="stat-label">Security</span>
+          <span id="timer-value" class="stat-value">TRAINING</span>
         </div>
         <div class="stat">
           <span class="stat-label">Exit</span>
@@ -30,16 +30,16 @@
     </header>
 
     <main class="canvas-stage">
-      <canvas id="game-canvas" width="960" height="540" aria-label="G0146 Artifact Recovery Game"></canvas>
+      <canvas id="game-canvas" width="960" height="540" aria-label="G0146 Museum Escape Training"></canvas>
 
       <div id="overlay" class="overlay">
         <div class="overlay-card">
-          <p class="eyebrow">MUSEUM VAULT SECTOR 04</p>
+          <p class="eyebrow">MUSEUM ESCAPE — TRAINING WING</p>
           <h2 id="overlay-title">Recover the Stolen Artifacts</h2>
           <p id="overlay-desc">
-            Collect all 5 stolen artifacts scattered across the gallery and reach the exit door before security returns. Avoid the patrolling guards!
+            Learn the ropes at your own pace. Recover all 3 stolen artifacts and reach the exit door. Security hazards are offline during training.
           </p>
-          <button id="start-btn" type="button" class="btn-primary">Start Mission</button>
+          <button id="start-btn" type="button" class="btn-primary">Start Training</button>
         </div>
       </div>
     </main>

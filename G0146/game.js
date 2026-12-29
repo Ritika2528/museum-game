@@ -14,28 +14,28 @@
 
   const WIDTH = canvas.width; // 960
   const HEIGHT = canvas.height; // 540
-  const MISSION_TIME = 45.0;
 
   const keys = new Set();
 
+  // Low-contrast architectural walls & display cases
   const walls = [
-    { x: 190, y: 105, w: 36, h: 165 },
-    { x: 190, y: 330, w: 36, h: 105 },
-    { x: 390, y: 180, w: 180, h: 32 },
-    { x: 390, y: 330, w: 180, h: 32 },
-    { x: 710, y: 105, w: 36, h: 145 },
-    { x: 710, y: 310, w: 36, h: 125 }
+    { x: 250, y: 95, w: 34, h: 140 },
+    { x: 250, y: 315, w: 34, h: 130 },
+    { x: 460, y: 185, w: 150, h: 30 },
+    { x: 460, y: 325, w: 150, h: 30 },
+    { x: 710, y: 100, w: 34, h: 130 },
+    { x: 710, y: 310, w: 34, h: 130 }
   ];
 
-  const exitDoor = { x: WIDTH - 44, y: HEIGHT / 2 - 42, w: 32, h: 84 };
+  const exitDoor = { x: WIDTH - 48, y: HEIGHT / 2 - 44, w: 34, h: 88 };
 
-  let state = "ready"; // ready | playing | won | lost
-  let timeLeft = MISSION_TIME;
+  let state = "ready"; // ready | playing | won
   let lastTimestamp = 0;
 
   let player = null;
   let artifacts = [];
-  let guards = [];
+  let hazards = [];
+  let showFirstHint = true;
   let pointerTarget = null;
   let pointerDown = false;
 
@@ -48,22 +48,20 @@
   }
 
   function resetGame() {
-    timeLeft = MISSION_TIME;
     pointerTarget = null;
-    player = { x: 68, y: HEIGHT / 2, r: 14, speed: 240 };
+    showFirstHint = true;
+    player = { x: 84, y: HEIGHT / 2, r: 14, speed: 240 };
 
     artifacts = [
-      { x: 115, y: 80, r: 11, collected: false, label: "Gold Mask" },
-      { x: 480, y: 85, r: 11, collected: false, label: "Jade Seal" },
-      { x: 480, y: 270, r: 11, collected: false, label: "Sun Chalice" },
-      { x: 480, y: 455, r: 11, collected: false, label: "Star Astrolabe" },
-      { x: 835, y: 95, r: 11, collected: false, label: "Royal Crown" }
+      { x: 175, y: HEIGHT / 2, r: 12, collected: false, label: "Gold Mask" },
+      { x: 535, y: 110, r: 12, collected: false, label: "Jade Seal" },
+      { x: 535, y: 430, r: 12, collected: false, label: "Sun Chalice" }
     ];
 
-    guards = [
-      { x: 305, y: 100, r: 15, vy: 155, minY: 70, maxY: 470 },
-      { x: 635, y: 440, r: 15, vy: -175, minY: 70, maxY: 470 },
-      { x: 825, y: 270, r: 15, vy: 165, minY: 155, maxY: 465 }
+    // Later-stage hazards kept inactive during training
+    hazards = [
+      { x: 365, y: 165, r: 15, active: false, label: "GUARD (OFFLINE)" },
+      { x: 660, y: 270, r: 15, active: false, label: "SENSOR (OFFLINE)" }
     ];
 
     updateHud();
@@ -78,7 +76,7 @@
   function updateHud() {
     const collected = artifacts.filter((a) => a.collected).length;
     artifactsCountEl.textContent = `${collected} / ${artifacts.length}`;
-    timerValueEl.textContent = `${Math.max(0, timeLeft).toFixed(1)}s`;
+    timerValueEl.textContent = "TRAINING";
 
     const unlocked = collected === artifacts.length;
     exitStatusEl.textContent = unlocked ? "UNLOCKED" : "LOCKED";
@@ -118,105 +116,89 @@
       }
     }
 
-    const nextX = Math.max(player.r + 12, Math.min(WIDTH - player.r - 12, player.x + dx * player.speed * dt));
+    const nextX = Math.max(player.r + 14, Math.min(WIDTH - player.r - 14, player.x + dx * player.speed * dt));
     if (!walls.some((w) => circleRectCollide(nextX, player.y, player.r, w))) {
       player.x = nextX;
     }
 
-    const nextY = Math.max(player.r + 12, Math.min(HEIGHT - player.r - 12, player.y + dy * player.speed * dt));
+    const nextY = Math.max(player.r + 14, Math.min(HEIGHT - player.r - 14, player.y + dy * player.speed * dt));
     if (!walls.some((w) => circleRectCollide(player.x, nextY, player.r, w))) {
       player.y = nextY;
     }
   }
 
-  function endGame(result, title, description) {
-    state = result;
-    overlayTitle.textContent = title;
-    overlayDesc.textContent = description;
-    startBtn.textContent = "Play Again";
-    overlay.classList.remove("hidden");
-  }
-
   function update(dt) {
     if (state !== "playing") return;
 
-    timeLeft -= dt;
-    if (timeLeft <= 0) {
-      timeLeft = 0;
-      updateHud();
-      endGame("lost", "Security Returned!", "Time ran out before you could escape the gallery.");
-      return;
-    }
-
     movePlayer(dt);
 
-    for (const guard of guards) {
-      guard.y += guard.vy * dt;
-      if (guard.y <= guard.minY) {
-        guard.y = guard.minY;
-        guard.vy = Math.abs(guard.vy);
-      } else if (guard.y >= guard.maxY) {
-        guard.y = guard.maxY;
-        guard.vy = -Math.abs(guard.vy);
-      }
-
-      const dist = Math.hypot(player.x - guard.x, player.y - guard.y);
-      if (dist < player.r + guard.r - 2) {
-        updateHud();
-        endGame("lost", "Spotted by Security!", "A patrolling guard intercepted you in the gallery.");
-        return;
-      }
-    }
-
     for (const artifact of artifacts) {
-      if (!artifact.collected && Math.hypot(player.x - artifact.x, player.y - artifact.y) < player.r + artifact.r + 4) {
+      if (!artifact.collected && Math.hypot(player.x - artifact.x, player.y - artifact.y) < player.r + artifact.r + 6) {
         artifact.collected = true;
+        showFirstHint = false;
       }
     }
 
     const allCollected = artifacts.every((a) => a.collected);
     if (allCollected && circleRectCollide(player.x, player.y, player.r, exitDoor)) {
       updateHud();
-      endGame("won", "Escape Successful!", `You recovered all 5 artifacts with ${timeLeft.toFixed(1)}s to spare.`);
+      state = "won";
+      overlayTitle.textContent = "Training Complete!";
+      overlayDesc.textContent = "You recovered all stolen artifacts and escaped cleanly. Ready for live security!";
+      startBtn.textContent = "Replay Training";
+      overlay.classList.remove("hidden");
       return;
     }
 
     updateHud();
   }
 
-  function draw() {
-    ctx.clearRect(0, 0, WIDTH, HEIGHT);
-
-    // Gallery floor grid
-    ctx.fillStyle = "#0e1520";
+  function drawBackground() {
+    // Muted dark gallery floor
+    ctx.fillStyle = "#0b111b";
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+    // Subtle marble tile grid
+    ctx.strokeStyle = "rgba(147, 161, 184, 0.05)";
     ctx.lineWidth = 1;
-    for (let x = 40; x < WIDTH; x += 40) {
+    for (let x = 48; x < WIDTH; x += 48) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, HEIGHT);
       ctx.stroke();
     }
-    for (let y = 40; y < HEIGHT; y += 40) {
+    for (let y = 48; y < HEIGHT; y += 48) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(WIDTH, y);
       ctx.stroke();
     }
 
-    // Outer gallery border
-    ctx.strokeStyle = "#2b3952";
-    ctx.lineWidth = 8;
-    ctx.strokeRect(4, 4, WIDTH - 8, HEIGHT - 8);
+    // Muted gallery border
+    ctx.strokeStyle = "#1d283b";
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, WIDTH - 10, HEIGHT - 10);
 
-    // Exit door
+    // Low-contrast display walls / pedestals
+    for (const wall of walls) {
+      ctx.fillStyle = "#141d2c";
+      ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+      ctx.strokeStyle = "#223047";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, WIDTH, HEIGHT);
+    drawBackground();
+
+    // Exit door (high contrast)
     const unlocked = artifacts.every((a) => a.collected);
-    ctx.fillStyle = unlocked ? "rgba(61, 214, 140, 0.25)" : "rgba(242, 95, 92, 0.2)";
+    ctx.fillStyle = unlocked ? "rgba(61, 214, 140, 0.28)" : "rgba(242, 95, 92, 0.18)";
     ctx.fillRect(exitDoor.x, exitDoor.y, exitDoor.w, exitDoor.h);
     ctx.strokeStyle = unlocked ? "#3dd68c" : "#f25f5c";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.5;
     ctx.strokeRect(exitDoor.x, exitDoor.y, exitDoor.w, exitDoor.h);
 
     ctx.fillStyle = unlocked ? "#3dd68c" : "#f25f5c";
@@ -224,63 +206,85 @@
     ctx.textAlign = "center";
     ctx.fillText("EXIT", exitDoor.x + exitDoor.w / 2, exitDoor.y + exitDoor.h / 2 + 4);
 
-    // Display walls / pillars
-    for (const wall of walls) {
-      ctx.fillStyle = "#1f2a3d";
-      ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
-      ctx.strokeStyle = "#394b69";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+    // Inactive later-stage hazards (muted, dashed)
+    for (const hazard of hazards) {
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(hazard.x, hazard.y, hazard.r + 10, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(147, 161, 184, 0.28)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(hazard.x, hazard.y, hazard.r, 0, Math.PI * 2);
+      ctx.fillStyle = "#1c2536";
+      ctx.fill();
+      ctx.strokeStyle = "#4b5b75";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = "#6c7d99";
+      ctx.font = "bold 9px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(hazard.label, hazard.x, hazard.y + hazard.r + 22);
     }
 
     // Pointer target marker
     if (pointerTarget && state === "playing") {
       ctx.beginPath();
       ctx.arc(pointerTarget.x, pointerTarget.y, 7, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(78, 168, 222, 0.7)";
+      ctx.strokeStyle = "rgba(78, 168, 222, 0.75)";
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
 
-    // Artifacts
+    // High-contrast stolen artifacts
     for (const artifact of artifacts) {
       if (artifact.collected) continue;
       ctx.beginPath();
-      ctx.arc(artifact.x, artifact.y, artifact.r + 5, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(245, 196, 81, 0.18)";
+      ctx.arc(artifact.x, artifact.y, artifact.r + 7, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(245, 196, 81, 0.22)";
       ctx.fill();
 
       ctx.beginPath();
       ctx.arc(artifact.x, artifact.y, artifact.r, 0, Math.PI * 2);
       ctx.fillStyle = "#f5c451";
       ctx.fill();
-      ctx.strokeStyle = "#fff1c2";
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#fff6d6";
+      ctx.lineWidth = 2.5;
       ctx.stroke();
     }
 
-    // Guards
-    for (const guard of guards) {
-      ctx.beginPath();
-      ctx.arc(guard.x, guard.y, guard.r + 12, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(242, 95, 92, 0.14)";
-      ctx.fill();
+    // Short first-interaction hint (removed after first artifact is recovered)
+    if (showFirstHint && state === "playing") {
+      const first = artifacts[0];
+      const boxW = 196;
+      const boxH = 28;
+      const boxX = first.x - boxW / 2;
+      const boxY = first.y - 52;
 
+      ctx.fillStyle = "rgba(20, 27, 38, 0.92)";
+      ctx.strokeStyle = "#f5c451";
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(guard.x, guard.y, guard.r, 0, Math.PI * 2);
-      ctx.fillStyle = "#f25f5c";
+      ctx.roundRect(boxX, boxY, boxW, boxH, 6);
       ctx.fill();
-      ctx.strokeStyle = "#ffd1d0";
-      ctx.lineWidth = 2;
       ctx.stroke();
+
+      ctx.fillStyle = "#fff6d6";
+      ctx.font = "600 12px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Move here to recover artifact", first.x, boxY + 18);
     }
 
-    // Player
+    // High-contrast player
     ctx.beginPath();
     ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
     ctx.fillStyle = "#4ea8de";
     ctx.fill();
-    ctx.strokeStyle = "#d9f0ff";
+    ctx.strokeStyle = "#e6f7ff";
     ctx.lineWidth = 2.5;
     ctx.stroke();
   }
