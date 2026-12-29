@@ -14,10 +14,10 @@
 
   const WIDTH = canvas.width; // 960
   const HEIGHT = canvas.height; // 540
+  const MISSION_TIME = 45.0;
 
   const keys = new Set();
 
-  // Low-contrast architectural walls & display cases
   const walls = [
     { x: 250, y: 95, w: 34, h: 140 },
     { x: 250, y: 315, w: 34, h: 130 },
@@ -27,7 +27,6 @@
     { x: 710, y: 310, w: 34, h: 130 }
   ];
 
-  // Interactive object blueprints with position, shape, state, and reset values
   const ARTIFACT_BLUEPRINTS = [
     {
       id: "artifact-1",
@@ -71,7 +70,8 @@
     }
   ];
 
-  let state = "ready"; // ready | playing | won
+  let state = "ready"; // ready | playing | won | lost
+  let timeLeft = MISSION_TIME;
   let lastTimestamp = 0;
 
   let player = null;
@@ -104,8 +104,15 @@
     };
   }
 
-  function resetGame() {
+  function clearHeldInputs() {
+    keys.clear();
+    pointerDown = false;
     pointerTarget = null;
+  }
+
+  function resetGame() {
+    clearHeldInputs();
+    timeLeft = MISSION_TIME;
     showFirstHint = true;
     player = { x: 84, y: HEIGHT / 2, r: 14, speed: 240 };
 
@@ -116,6 +123,7 @@
     updateHud();
   }
 
+  // Unified action for both keyboard (Enter/R) and pointer (Start/Retry buttons)
   function startGame() {
     resetGame();
     state = "playing";
@@ -125,7 +133,7 @@
   function updateHud() {
     const collected = artifacts.filter((a) => a.state === "completed").length;
     artifactsCountEl.textContent = `${collected} / ${artifacts.length}`;
-    timerValueEl.textContent = "TRAINING";
+    timerValueEl.textContent = `${Math.max(0, timeLeft).toFixed(1)}s`;
 
     const unlocked = collected === artifacts.length;
     exitStatusEl.textContent = exitDoor.state === "completed" ? "ESCAPED" : unlocked ? "UNLOCKED" : "LOCKED";
@@ -148,7 +156,8 @@
     return px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h;
   }
 
-  function movePlayer(dt) {
+  // Unified movement vector from either keyboard or pointer input
+  function getMoveInput() {
     let dx = 0;
     let dy = 0;
     if (keys.has("ArrowUp") || keys.has("KeyW")) dy -= 1;
@@ -159,19 +168,25 @@
     if (dx !== 0 || dy !== 0) {
       pointerTarget = null;
       const inv = 1 / Math.hypot(dx, dy);
-      dx *= inv;
-      dy *= inv;
-    } else if (pointerTarget) {
+      return { dx: dx * inv, dy: dy * inv };
+    }
+
+    if (pointerTarget) {
       const tx = pointerTarget.x - player.x;
       const ty = pointerTarget.y - player.y;
       const dist = Math.hypot(tx, ty);
       if (dist > 6) {
-        dx = tx / dist;
-        dy = ty / dist;
-      } else {
-        pointerTarget = null;
+        return { dx: tx / dist, dy: ty / dist };
       }
+      pointerTarget = null;
     }
+
+    return { dx: 0, dy: 0 };
+  }
+
+  function movePlayer(dt) {
+    const { dx, dy } = getMoveInput();
+    if (dx === 0 && dy === 0) return;
 
     const nextX = Math.max(player.r + 14, Math.min(WIDTH - player.r - 14, player.x + dx * player.speed * dt));
     if (!walls.some((w) => circleRectCollide(nextX, player.y, player.r, w))) {
@@ -184,8 +199,25 @@
     }
   }
 
+  function endGame(result, title, description) {
+    state = result;
+    clearHeldInputs();
+    overlayTitle.textContent = title;
+    overlayDesc.textContent = description;
+    startBtn.textContent = "Play Again";
+    overlay.classList.remove("hidden");
+  }
+
   function update(dt) {
     if (state !== "playing") return;
+
+    timeLeft -= dt;
+    if (timeLeft <= 0) {
+      timeLeft = 0;
+      updateHud();
+      endGame("lost", "Security Returned!", "Time ran out before you could escape the gallery.");
+      return;
+    }
 
     movePlayer(dt);
 
@@ -207,14 +239,10 @@
     const allCollected = artifacts.every((a) => a.state === "completed");
     const exitRect = { x: exitDoor.x, y: exitDoor.y, w: exitDoor.shape.w, h: exitDoor.shape.h };
 
-    if (allCollected && circleRectCollide(player.x, player.y, player.r, exitRect)) {
+    if (allCollected && timeLeft > 0 && circleRectCollide(player.x, player.y, player.r, exitRect)) {
       exitDoor.state = "completed";
       updateHud();
-      state = "won";
-      overlayTitle.textContent = "Training Complete!";
-      overlayDesc.textContent = "You recovered all stolen artifacts and escaped cleanly. Ready for live security!";
-      startBtn.textContent = "Replay Training";
-      overlay.classList.remove("hidden");
+      endGame("won", "Escape Successful!", `You recovered all ${artifacts.length} artifacts with ${timeLeft.toFixed(1)}s to spare.`);
       return;
     }
 
@@ -286,7 +314,6 @@
       return;
     }
 
-    // idle (locked)
     ctx.fillStyle = "rgba(242, 95, 92, 0.18)";
     ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = "#f25f5c";
@@ -340,7 +367,6 @@
       return;
     }
 
-    // idle
     ctx.beginPath();
     ctx.arc(x, y, r + 6, 0, Math.PI * 2);
     ctx.fillStyle = "rgba(245, 196, 81, 0.2)";
@@ -360,7 +386,6 @@
     drawBackground();
     drawExitDoor();
 
-    // Inactive later-stage hazards
     for (const hazard of hazards) {
       const r = hazard.shape.r;
       ctx.save();
@@ -468,12 +493,18 @@
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
       e.preventDefault();
     }
+    if (e.code === "KeyR" || (e.code === "Enter" && state !== "playing")) {
+      startGame();
+      return;
+    }
     keys.add(e.code);
   });
 
   window.addEventListener("keyup", (e) => {
     keys.delete(e.code);
   });
+
+  window.addEventListener("blur", clearHeldInputs);
 
   resetGame();
   requestAnimationFrame(loop);
