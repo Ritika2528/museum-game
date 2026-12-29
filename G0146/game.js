@@ -226,8 +226,9 @@
     for (const artifact of artifacts) {
       if (artifact.state === "completed") continue;
 
+      // Exact sprite bounds contact (no extra padding)
       const playerDist = Math.hypot(player.x - artifact.x, player.y - artifact.y);
-      if (playerDist < player.r + artifact.shape.r + 6) {
+      if (playerDist <= player.r + artifact.shape.r) {
         artifact.state = "completed";
         showFirstHint = false;
         const remaining = artifacts.filter((a) => a.state !== "completed").length;
@@ -246,7 +247,7 @@
     const exitRect = { x: exitDoor.x, y: exitDoor.y, w: exitDoor.shape.w, h: exitDoor.shape.h };
     const touchingExit = circleRectCollide(player.x, player.y, player.r, exitRect);
 
-    if (allCollected && timeLeft > 0 && touchingExit) {
+    if (allCollected && timeLeft > 0 && touchingExit && exitDoor.state !== "completed") {
       exitDoor.state = "completed";
       statusMessage = "Escape validated!";
       updateHud();
