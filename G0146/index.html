@@ -30,7 +30,7 @@
     </header>
 
     <main class="canvas-stage">
-      <canvas id="game-canvas" width="900" height="560" aria-label="G0146 Artifact Recovery Game"></canvas>
+      <canvas id="game-canvas" width="960" height="540" aria-label="G0146 Artifact Recovery Game"></canvas>
 
       <div id="overlay" class="overlay">
         <div class="overlay-card">
@@ -39,13 +39,18 @@
           <p id="overlay-desc">
             Collect all 5 stolen artifacts scattered across the gallery and reach the exit door before security returns. Avoid the patrolling guards!
           </p>
-          <div class="controls-hint">
-            <span>Move: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>Arrow Keys</kbd></span>
-          </div>
           <button id="start-btn" type="button" class="btn-primary">Start Mission</button>
         </div>
       </div>
     </main>
+
+    <footer class="control-bar">
+      <div class="instructions">
+        <span>Move: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>Arrows</kbd> or click/drag on canvas</span>
+        <span id="pointer-readout" class="pointer-readout">Pointer: —</span>
+      </div>
+      <button id="retry-btn" type="button" class="btn-secondary">Retry</button>
+    </footer>
   </div>
 
   <script src="game.js"></script>

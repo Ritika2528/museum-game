@@ -3,26 +3,28 @@
   const ctx = canvas.getContext("2d");
 
   const startBtn = document.getElementById("start-btn");
+  const retryBtn = document.getElementById("retry-btn");
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlay-title");
   const overlayDesc = document.getElementById("overlay-desc");
   const artifactsCountEl = document.getElementById("artifacts-count");
   const timerValueEl = document.getElementById("timer-value");
   const exitStatusEl = document.getElementById("exit-status");
+  const pointerReadoutEl = document.getElementById("pointer-readout");
 
-  const WIDTH = canvas.width;
-  const HEIGHT = canvas.height;
+  const WIDTH = canvas.width; // 960
+  const HEIGHT = canvas.height; // 540
   const MISSION_TIME = 45.0;
 
   const keys = new Set();
 
   const walls = [
-    { x: 180, y: 110, w: 36, h: 170 },
-    { x: 180, y: 340, w: 36, h: 110 },
-    { x: 370, y: 190, w: 160, h: 32 },
-    { x: 370, y: 340, w: 160, h: 32 },
-    { x: 670, y: 110, w: 36, h: 150 },
-    { x: 670, y: 320, w: 36, h: 130 }
+    { x: 190, y: 105, w: 36, h: 165 },
+    { x: 190, y: 330, w: 36, h: 105 },
+    { x: 390, y: 180, w: 180, h: 32 },
+    { x: 390, y: 330, w: 180, h: 32 },
+    { x: 710, y: 105, w: 36, h: 145 },
+    { x: 710, y: 310, w: 36, h: 125 }
   ];
 
   const exitDoor = { x: WIDTH - 44, y: HEIGHT / 2 - 42, w: 32, h: 84 };
@@ -34,26 +36,43 @@
   let player = null;
   let artifacts = [];
   let guards = [];
+  let pointerTarget = null;
+  let pointerDown = false;
+
+  function getCanvasPoint(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(WIDTH, ((clientX - rect.left) / rect.width) * WIDTH)),
+      y: Math.max(0, Math.min(HEIGHT, ((clientY - rect.top) / rect.height) * HEIGHT))
+    };
+  }
 
   function resetGame() {
     timeLeft = MISSION_TIME;
-    player = { x: 64, y: HEIGHT / 2, r: 14, speed: 235 };
+    pointerTarget = null;
+    player = { x: 68, y: HEIGHT / 2, r: 14, speed: 240 };
 
     artifacts = [
       { x: 115, y: 80, r: 11, collected: false, label: "Gold Mask" },
-      { x: 450, y: 85, r: 11, collected: false, label: "Jade Seal" },
-      { x: 450, y: 280, r: 11, collected: false, label: "Sun Chalice" },
-      { x: 450, y: 475, r: 11, collected: false, label: "Star Astrolabe" },
-      { x: 785, y: 95, r: 11, collected: false, label: "Royal Crown" }
+      { x: 480, y: 85, r: 11, collected: false, label: "Jade Seal" },
+      { x: 480, y: 270, r: 11, collected: false, label: "Sun Chalice" },
+      { x: 480, y: 455, r: 11, collected: false, label: "Star Astrolabe" },
+      { x: 835, y: 95, r: 11, collected: false, label: "Royal Crown" }
     ];
 
     guards = [
-      { x: 290, y: 100, r: 15, vx: 0, vy: 155, minY: 70, maxY: 490 },
-      { x: 595, y: 460, r: 15, vx: 0, vy: -175, minY: 70, maxY: 490 },
-      { x: 775, y: 280, r: 15, vx: 0, vy: 165, minY: 160, maxY: 485 }
+      { x: 305, y: 100, r: 15, vy: 155, minY: 70, maxY: 470 },
+      { x: 635, y: 440, r: 15, vy: -175, minY: 70, maxY: 470 },
+      { x: 825, y: 270, r: 15, vy: 165, minY: 155, maxY: 465 }
     ];
 
     updateHud();
+  }
+
+  function startGame() {
+    resetGame();
+    state = "playing";
+    overlay.classList.add("hidden");
   }
 
   function updateHud() {
@@ -82,10 +101,21 @@
     if (keys.has("ArrowLeft") || keys.has("KeyA")) dx -= 1;
     if (keys.has("ArrowRight") || keys.has("KeyD")) dx += 1;
 
-    if (dx !== 0 && dy !== 0) {
-      const inv = 1 / Math.SQRT2;
+    if (dx !== 0 || dy !== 0) {
+      pointerTarget = null;
+      const inv = 1 / Math.hypot(dx, dy);
       dx *= inv;
       dy *= inv;
+    } else if (pointerTarget) {
+      const tx = pointerTarget.x - player.x;
+      const ty = pointerTarget.y - player.y;
+      const dist = Math.hypot(tx, ty);
+      if (dist > 6) {
+        dx = tx / dist;
+        dy = ty / dist;
+      } else {
+        pointerTarget = null;
+      }
     }
 
     const nextX = Math.max(player.r + 12, Math.min(WIDTH - player.r - 12, player.x + dx * player.speed * dt));
@@ -203,6 +233,15 @@
       ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
     }
 
+    // Pointer target marker
+    if (pointerTarget && state === "playing") {
+      ctx.beginPath();
+      ctx.arc(pointerTarget.x, pointerTarget.y, 7, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(78, 168, 222, 0.7)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
     // Artifacts
     for (const artifact of artifacts) {
       if (artifact.collected) continue;
@@ -256,10 +295,28 @@
     requestAnimationFrame(loop);
   }
 
-  startBtn.addEventListener("click", () => {
-    resetGame();
-    state = "playing";
-    overlay.classList.add("hidden");
+  startBtn.addEventListener("click", startGame);
+  retryBtn.addEventListener("click", startGame);
+
+  canvas.addEventListener("pointerdown", (e) => {
+    pointerDown = true;
+    const pt = getCanvasPoint(e.clientX, e.clientY);
+    pointerReadoutEl.textContent = `Pointer: ${Math.round(pt.x)}, ${Math.round(pt.y)}`;
+    if (state === "playing") {
+      pointerTarget = pt;
+    }
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    const pt = getCanvasPoint(e.clientX, e.clientY);
+    pointerReadoutEl.textContent = `Pointer: ${Math.round(pt.x)}, ${Math.round(pt.y)}`;
+    if (pointerDown && state === "playing") {
+      pointerTarget = pt;
+    }
+  });
+
+  window.addEventListener("pointerup", () => {
+    pointerDown = false;
   });
 
   window.addEventListener("keydown", (e) => {
