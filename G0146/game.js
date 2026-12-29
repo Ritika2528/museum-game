@@ -48,9 +48,10 @@
     },
     2: {
       title: "Museum Escape · L2",
-      timeLimit: 30.0, // tighter countdown
+      timeLimit: 32.0, // tuned medium challenge
+      playerSpeed: 245,
       showFirstHint: false,
-      initialStatus: "Level 2: Avoid moving guards and escape in 30s!",
+      initialStatus: "Level 2: Avoid moving guards and escape in 32s!",
       playerStart: { x: 72, y: HEIGHT / 2 },
       walls: [
         { x: 200, y: 70, w: 32, h: 160 },
@@ -68,9 +69,9 @@
       ],
       exit: { id: "exit-door", label: "EXIT", shape: { type: "rect", w: 34, h: 88 }, reset: { x: WIDTH - 48, y: HEIGHT / 2 - 44, state: "idle" } },
       hazards: [
-        { id: "l2-guard-1", label: "GUARD", shape: { type: "circle", r: 15 }, reset: { x: 310, y: 110, state: "idle", active: true, vy: 165, minY: 75, maxY: 465 } },
-        { id: "l2-guard-2", label: "GUARD", shape: { type: "circle", r: 15 }, reset: { x: 605, y: 430, state: "idle", active: true, vy: -185, minY: 75, maxY: 465 } },
-        { id: "l2-guard-3", label: "GUARD", shape: { type: "circle", r: 15 }, reset: { x: 785, y: 270, state: "idle", active: true, vy: 170, minY: 165, maxY: 465 } }
+        { id: "l2-guard-1", label: "GUARD", shape: { type: "circle", r: 15 }, reset: { x: 310, y: 110, state: "idle", active: true, vy: 155, minY: 75, maxY: 465 } },
+        { id: "l2-guard-2", label: "GUARD", shape: { type: "circle", r: 15 }, reset: { x: 605, y: 430, state: "idle", active: true, vy: -170, minY: 75, maxY: 465 } },
+        { id: "l2-guard-3", label: "GUARD", shape: { type: "circle", r: 15 }, reset: { x: 785, y: 270, state: "idle", active: true, vy: 160, minY: 165, maxY: 465 } }
       ]
     }
   };
@@ -129,7 +130,7 @@
     timeLeft = cfg.timeLimit ?? 0;
     showFirstHint = cfg.showFirstHint;
     statusMessage = cfg.initialStatus;
-    player = { x: cfg.playerStart.x, y: cfg.playerStart.y, r: 14, speed: 240 };
+    player = { x: cfg.playerStart.x, y: cfg.playerStart.y, r: 14, speed: cfg.playerSpeed ?? 240 };
 
     walls = cfg.walls;
     artifacts = cfg.artifacts.map(resetObjectFromBlueprint);
